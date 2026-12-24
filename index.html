@@ -113,9 +113,16 @@ button.pill:active{background:#19191c}
 .page-bd{flex:1;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:16px 20px max(28px,env(safe-area-inset-bottom))}
 .empty{margin:clamp(80px,24dvh,240px) 0 20px;width:240px;text-align:center;font-size:16px;font-weight:300;line-height:29px;color:var(--dim)}
 .ivs{width:100%;background:var(--card);border-radius:18px;overflow:hidden;flex:none;margin-bottom:22px}
-.iv{position:relative;width:100%;min-height:72px;display:flex;align-items:center;gap:14px;padding:10px 16px;text-align:left}
-.iv+.iv::before{content:"";position:absolute;left:78px;right:0;top:0;height:1px;background:var(--line)}
-.iv:active{background:#19191c}
+/* swipe a row left to uncover Delete, or keep going to delete in one move */
+.ivw{position:relative;overflow:hidden}
+.ivw .del{position:absolute;inset:0 0 0 24px;background:#ff453a;color:#fff;font-size:16px;font-weight:400;visibility:hidden}
+.ivw.mv .del{visibility:visible}
+.del span{position:absolute;right:0;top:0;bottom:0;width:88px;display:grid;place-items:center;transition:transform .22s cubic-bezier(.2,.8,.2,1)}
+.ivw.an .iv{transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+.ivw.gone{transition:height .3s cubic-bezier(.4,0,.2,1)}
+.iv{position:relative;z-index:1;background:var(--card);touch-action:pan-y;-webkit-user-select:none;user-select:none;width:100%;min-height:72px;display:flex;align-items:center;gap:14px;padding:10px 16px;text-align:left}
+.ivw+.ivw .iv::before{content:"";position:absolute;left:78px;right:0;top:0;height:1px;background:var(--line)}
+.ivw:not(.mv) .iv:active{background:#19191c}
 .iv .pic{width:48px;height:44px}
 .iv .tx{flex:1;display:flex;flex-direction:column;gap:3px}
 .iv b{font-weight:300;font-size:16px;line-height:1.3;color:#fff}
@@ -241,7 +248,7 @@ button.pill:active{background:#19191c}
 .rs-finish{width:100%;height:49px;border-radius:16px;background:#fff;color:#191919;font-weight:200;font-size:14.5px}
 .rs-discard{height:44px;padding:0 16px;font-weight:200;font-size:14.5px;color:#fff}
 @media (max-height:760px){#car{--ph:100px;--pw:126px}.pills{margin-top:14px}.pill{height:46px}.lbl{margin-top:8px}.streak{margin-top:2px}.go{margin-top:2px;width:66px;height:66px}.view{padding-bottom:max(12px,env(safe-area-inset-bottom))}}
-@media (prefers-reduced-motion:reduce){.sheet,.sheet.on,.page,.page.on,.rep,.rep.on,.scrim,.fin,.rs,.go,.sw,.sw::after{transition:none}}
+@media (prefers-reduced-motion:reduce){.sheet,.sheet.on,.page,.page.on,.rep,.rep.on,.scrim,.fin,.rs,.go,.sw,.sw::after,.ivw.an .iv,.ivw.gone,.del span{transition:none}}
 </style>
 </head>
 <body>
@@ -599,12 +606,69 @@ function paintInt(){
  $('vInt').textContent=!l.length?'None':l.length===1?nameOf(l[0].bell):l.length+' bells';
  $('vIntW').classList.toggle('off',!l.length||(l.length===1&&l[0].bell==='none'));
  $('intEmpty').hidden=l.length>0;$('intList').hidden=!l.length;
- $('intList').innerHTML=l.map((v,i)=>`<button class="iv${rings(v)?'':' out'}" data-i="${i}">${art(v.bell)}<span class="tx"><b>${nameOf(v.bell)}</b><small>${describe(v)}</small></span><svg width="8" height="13" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="#99999b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`).join('');
+ $('intList').innerHTML=l.map((v,i)=>`<div class="ivw"><button class="iv${rings(v)?'':' out'}" data-i="${i}">${art(v.bell)}<span class="tx"><b>${nameOf(v.bell)}</b><small>${describe(v)}</small></span><svg width="8" height="13" viewBox="0 0 8 13" aria-hidden="true"><path d="M1.5 1.5l5 5-5 5" fill="none" stroke="#99999b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="del" aria-label="Delete ${nameOf(v.bell)}"><span>Delete</span></button></div>`).join('');
 }
 $('pInt').onclick=()=>$('pgInt').classList.add('on');
 $('intBack').onclick=()=>{dropBus(prevBus,.25);$('pgInt').classList.remove('on')};
 $('intAdd').onclick=()=>editIv(-1);
-$('intList').onclick=e=>{const b=e.target.closest('.iv');if(b)editIv(+b.dataset.i)};
+/* swipe to delete: follows the finger, rests open at 88 px, deletes past 60% of the row */
+const DELW=88;
+let swOpen=null,swEat=false;
+function swMove(w,x,anim){
+ const n=-x,full=n>w.offsetWidth*.6;
+ w.classList.toggle('an',!!anim);if(x)w.classList.add('mv');
+ w.x=x;w.full=full;w.firstChild.style.transform=x?`translateX(${x}px)`:'';
+ w.lastChild.style.left=n>w.offsetWidth-24?'0':''; /* keeps red out from under the rounded left corner */
+ w.lastChild.firstChild.style.transform=full?`translateX(${DELW-n}px)`:'';
+}
+function swClose(w){
+ if(swOpen===w)swOpen=null;if(!w)return;
+ swMove(w,0,true);clearTimeout(w.t);w.t=setTimeout(()=>{if(!w.x)w.classList.remove('mv','an')},360);
+}
+function swDelete(w){
+ const l=$('intList'),i=+w.firstChild.dataset.i;swOpen=null;clearTimeout(w.t);
+ S.settings.intervals=S.settings.intervals.filter((_,k)=>k!==i);save();
+ l.style.pointerEvents='none';swMove(w,-w.offsetWidth,true);
+ w.style.height=w.offsetHeight+'px';w.offsetHeight;w.classList.add('gone');w.style.height='0px';
+ setTimeout(()=>{l.style.pointerEvents='';paintInt();preload()},matchMedia('(prefers-reduced-motion:reduce)').matches?0:340);
+}
+{
+ const l=$('intList');let g=null;
+ l.addEventListener('pointerdown',e=>{
+  swEat=false;const b=e.target.closest('.iv');if(!b||!e.isPrimary||e.button)return;
+  const w=b.parentNode;if(swOpen&&swOpen!==w)swEat=true;
+  g={id:e.pointerId,w,b,x:e.clientX,y:e.clientY,from:w.x||0,on:false,v:0,lx:e.clientX,lt:e.timeStamp};
+ });
+ l.addEventListener('pointermove',e=>{
+  if(!g||e.pointerId!==g.id)return;
+  let d=e.clientX-g.x;
+  if(!g.on){
+   if(Math.abs(e.clientY-g.y)>10&&Math.abs(e.clientY-g.y)>Math.abs(d)){g=null;return}
+   if(Math.abs(d)<8)return;
+   g.on=true;g.x=e.clientX;d=0;swEat=true;clearTimeout(g.w.t);try{g.b.setPointerCapture(g.id)}catch(x){}
+  }
+  const dt=e.timeStamp-g.lt;if(dt>0){g.v=(e.clientX-g.lx)/dt;g.lx=e.clientX;g.lt=e.timeStamp}
+  let x=g.from+d;if(x>0)x=x*.15;
+  swMove(g.w,Math.max(-g.w.offsetWidth,x));
+ });
+ const end=e=>{
+  if(!g||e.pointerId!==g.id)return;const{w,on,from,lt}=g;let v=g.v;g=null;if(!on)return;
+  if(e.type==='pointercancel')return from?(swMove(w,from,true),swOpen=w):swClose(w);
+  if(w.full)return swDelete(w);
+  if(e.timeStamp-lt>80)v=0;
+  if(v<-.3||(v<=.3&&w.x<-DELW/2)){swMove(w,-DELW,true);swOpen=w}else swClose(w);
+ };
+ l.addEventListener('pointerup',end);l.addEventListener('pointercancel',end);
+ l.onclick=e=>{
+  const d=e.target.closest('.del');if(d)return swDelete(d.parentNode);
+  if(swEat){swEat=false;return}
+  const b=e.target.closest('.iv');if(!b)return;
+  if(b.parentNode===swOpen)return swClose(swOpen);
+  editIv(+b.dataset.i);
+ };
+ document.addEventListener('pointerdown',e=>{if(swOpen&&!swOpen.contains(e.target))setTimeout(swClose,0,swOpen)},true);
+ l.parentNode.addEventListener('scroll',()=>swClose(swOpen),{passive:true});
+}
 
 const ivCar=carousel($('ivCar'),()=>iv?iv.bell:'none',id=>{if(!iv)return;iv.bell=id;$('ivName').textContent=nameOf(id);$('ivSel').value=id;load(id).catch(()=>{})});
 $('ivSel').onchange=()=>{iv.bell=$('ivSel').value;$('ivName').textContent=nameOf(iv.bell);ivCar.mark();ivCar.place();preview(iv.bell)};
