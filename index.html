@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -23,7 +23,8 @@
 :root{--top:max(28px,env(safe-area-inset-top))}
 .app-mode{--top:max(6px,env(safe-area-inset-top))}
 #topedge{position:fixed;top:0;left:0;right:0;height:12px;background-color:#000;z-index:40;pointer-events:none}
-*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+/* pan-x pan-y: scrolling works, pinch and double-tap zoom do not */
+*{touch-action:pan-x pan-y;box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Sora,system-ui,sans-serif;overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -769,6 +770,9 @@ $('addForm').addEventListener('submit',e=>{
 /* ---------- backup ---------- */
 $('copyBk').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));$('bkNote').textContent='Backup copied to the clipboard'}catch(e){$('bkText').value=JSON.stringify(S);$('bkText').select();$('bkNote').textContent='Copy the text above to keep it'}};
 $('restoreBk').onclick=()=>{try{const d=JSON.parse($('bkText').value);if(!d||!Array.isArray(d.sessions))throw 0;S=Object.assign(JSON.parse(JSON.stringify(DEF)),d);S.settings=Object.assign({},DEF.settings,d.settings);applyShown();preload();renderLog();$('bkText').value='';$('bkNote').textContent=`Restored ${S.sessions.length} sessions`}catch(e){$('bkNote').textContent='That backup could not be read'}};
+
+/* Safari ignores user-scalable=no in a browser tab, so pinch is blocked here too */
+for(const t of ['gesturestart','gesturechange'])document.addEventListener(t,e=>e.preventDefault(),{passive:false});
 
 /* ---------- boot ---------- */
 drawBells();applyShown();preload();
