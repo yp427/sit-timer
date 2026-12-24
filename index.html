@@ -46,6 +46,29 @@ header{position:sticky;top:0;z-index:5;background:#000;padding-top:var(--top);he
 .car{--w:192px;--pw:142px;--ph:128px;display:flex;width:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;padding:0 calc(50% - var(--w)/2);scrollbar-width:none;overscroll-behavior-x:contain}
 .car::-webkit-scrollbar{display:none}
 .car.sm{--ph:92px;--pw:112px}
+/* long instruments: the selected one swells and its lower end dissolves behind the name. Only transform and opacity move,
+   so the phone never repaints a blur mid-swipe: .fade is a picture made once, holding the blurred version */
+#car{padding-bottom:70px;margin-bottom:-70px}
+.bell .nm{position:relative;z-index:2}
+.bell.long .nm{text-shadow:0 0 3px rgba(0,0,0,.95),0 0 10px rgba(0,0,0,.85),0 0 22px rgba(0,0,0,.7)}
+.bell.long .pic{position:relative;z-index:1;transform:none;will-change:auto}
+.swell{position:absolute;top:0;left:50%;width:calc(var(--pw)*1.42);height:calc(var(--ph)*1.42);margin-left:calc(var(--pw)*-.71);transform-origin:50% 0;transform:translate(0,25.6px) scale(.4225);will-change:transform}
+.swell>*{position:absolute;inset:0;width:100%;height:100%}
+.swell .whole{will-change:opacity}
+#vTimer .pills{position:relative;z-index:3}
+/* the swipe itself drives the motion where the browser can do that; otherwise size() below does */
+@supports (animation-timeline:view()){
+.bell{view-timeline:--bell inline;view-timeline-inset:calc(50% - var(--w)/2)}
+.bell .pic,.bell .nm,.swell,.swell .whole{animation:pic linear both;animation-timeline:--bell}
+.bell .nm{animation-name:nm}
+.bell.long .pic{animation:none}
+.bell .swell{animation-name:swell}
+.bell .swell .whole{animation-name:whole}
+}
+@keyframes pic{0%,100%{transform:scale(.7);animation-timing-function:cubic-bezier(.37,0,.63,1)}50%{transform:scale(1);animation-timing-function:cubic-bezier(.37,0,.63,1)}}
+@keyframes swell{0%,100%{transform:translate(0,25.6px) scale(.4225);animation-timing-function:cubic-bezier(.37,0,.63,1)}50%{transform:translate(var(--tx,0px),0) scale(1);animation-timing-function:cubic-bezier(.37,0,.63,1)}}
+@keyframes whole{0%,12%,88%,100%{opacity:1;animation-timing-function:cubic-bezier(.37,0,.63,1)}47%,53%{opacity:0;animation-timing-function:cubic-bezier(.37,0,.63,1)}}
+@keyframes nm{0%,26%,74%,100%{opacity:0;animation-timing-function:cubic-bezier(.37,0,.63,1)}50%{opacity:1;animation-timing-function:cubic-bezier(.37,0,.63,1)}}
 .bell{flex:0 0 var(--w);scroll-snap-align:center;display:flex;flex-direction:column;align-items:center}
 .bell .pic{width:var(--pw);height:var(--ph);transform:scale(var(--s,.7));will-change:transform}
 .bell .nm{font-size:15.5px;font-weight:300;line-height:24px;color:#fff;white-space:nowrap;opacity:var(--o,0)}
@@ -465,17 +488,48 @@ function killIntBus(f){dropBus(intBus,f);intBus=null}
 /* ---------- carousel + pickers ---------- */
 const NONE_ART='<svg width="140" height="96" viewBox="0 0 140 96" aria-hidden="true"><circle cx="70" cy="48" r="42" fill="#2a2a2c"/><g fill="#000"><path d="M60 37 L84 32 L84 58 L80 58 L80 38.5 L64 42 L64 62 L60 62 Z"/><ellipse cx="56" cy="62" rx="6.5" ry="5" transform="rotate(-18 56 62)"/><ellipse cx="76" cy="58" rx="6.5" ry="5" transform="rotate(-18 76 58)"/></g><path d="M52 30 L89 67" stroke="#2a2a2c" stroke-width="9" stroke-linecap="round"/><path d="M52 30 L89 67" stroke="#000" stroke-width="4.5" stroke-linecap="round"/></svg>';
 const art=id=>`<span class="pic">${id==='none'?NONE_ART:`<img src="images/${byId(id).file}.webp" alt="" decoding="async" draggable="false">`}</span>`;
+/* long instruments by picture number. 1 = leans, so it also slides left to meet its name */
+const LONG={'10':1,'11':1,'12':1,'13':1,'14':0,'15':1,'16':1,'19':1,'20':1,'21':1,'22':1,'23':0};
+const longArt=id=>`<span class="pic"><span class="swell"><img class="fade" alt="" draggable="false"><img class="whole" src="images/${byId(id).file}.webp" alt="" decoding="async" draggable="false"></span></span>`;
+/* Paints the swollen look once: crisp top, blurred lower end that fades out. The picture files stay clean. */
+const fades={};
+function paintFade(b){
+ const img=b.querySelector('.whole'),out=b.querySelector('.fade'),cv=document.createElement('canvas'),file=b.dataset.long,nw=img.naturalWidth,nh=img.naturalHeight;if(!nw)return;
+ const D=Math.min(3,window.devicePixelRatio||1),W=142*1.42,H=128*1.42,k=Math.min(W/nw,H/nh),w=nw*k,ht=nh*k,x=(W-w)/2,y=(H-ht)/2;
+ const nameAt=144/H;b.style.setProperty('--tx',(-.62*(nameAt-.5)*w*LONG[b.dataset.long]).toFixed(1)+'px');
+ if(fades[file]){out.src=fades[file];return}
+ const make=(s)=>{const c=document.createElement('canvas');c.width=Math.round(W*s);c.height=Math.round(H*s);const g=c.getContext('2d');g.imageSmoothingQuality='high';return[c,g]};
+ const fade=(c,g,stops)=>{const l=g.createLinearGradient(0,0,0,c.height);for(const[p,a]of stops)l.addColorStop(p,`rgba(0,0,0,${a})`);g.globalCompositeOperation='destination-in';g.globalAlpha=1;g.fillStyle=l;g.fillRect(0,0,c.width,c.height)};
+ const[top,tg]=make(D);tg.drawImage(img,x*D,y*D,w*D,ht*D);fade(top,tg,[[0,1],[.583,1],[.762,0],[1,0]]);
+ /* blur by averaging shifted copies, sideways then downwards (Safari has no canvas blur) */
+ const S=1,R=5.7;let[src,sg]=make(S);sg.drawImage(img,x*S,y*S,w*S,ht*S);
+ for(const[dx,dy]of[[1,0],[0,1]]){
+  const[c,g]=make(S),t=[];let sum=0;for(let i=-13;i<=13;i++){const q=Math.exp(-i*i/(2*R*R));t.push([i,q]);sum+=q}
+  g.globalCompositeOperation='lighter';for(const[i,q]of t){g.globalAlpha=q/sum;g.drawImage(src,i*dx*S,i*dy*S)}src=c;sg=g}
+ fade(src,sg,[[0,0],[.583,0],[.762,.62],[.97,0],[1,0]]);
+ cv.width=top.width;cv.height=top.height;const g=cv.getContext('2d');g.imageSmoothingQuality='high';g.drawImage(src,0,0,cv.width,cv.height);g.drawImage(top,0,0);
+ /* a plain image moves for free; a live canvas would be copied again every frame */
+ try{cv.toBlob(f=>{if(f)out.src=fades[file]=URL.createObjectURL(f);else keep()})}catch(e){keep()}
+ function keep(){cv.className='fade';out.replaceWith(cv)}
+}
 const shown=()=>SOUNDS.filter(s=>!S.settings.hidden.includes(s.id));
 /* Swipe picks the centred bell, tap picks and plays it. Size follows the scroll position. */
 function carousel(el,get,set){
  let list=[],t,raf;
+ const isLong=s=>el.id==='car'&&s.file in LONG;
  const step=()=>el.firstElementChild?el.firstElementChild.offsetWidth:192;
- const size=()=>{raf=0;const x=el.scrollLeft/step();[...el.children].forEach((b,i)=>{const d=Math.min(1,Math.abs(i-x));b.style.setProperty('--s',(1-.3*d).toFixed(3));b.style.setProperty('--o',Math.max(0,1-2.2*d).toFixed(3))})};
+ const driven=window.CSS&&CSS.supports('animation-timeline:view()'),ease=v=>.5-.5*Math.cos(Math.PI*Math.max(0,Math.min(1,v)));
+ const size=()=>{raf=0;if(driven)return;const x=el.scrollLeft/step();[...el.children].forEach((b,i)=>{
+  const d=Math.min(1,Math.abs(i-x));if(b._d===d)return;b._d=d;const p=ease(1-d),sw=b.querySelector('.swell');
+  b.lastElementChild.style.opacity=ease(1-d/.48).toFixed(3);
+  if(!sw){b.firstElementChild.style.transform=`scale(${(.7+.3*p).toFixed(4)})`;return}
+  sw.style.transform=`translate(calc(var(--tx,0px)*${p.toFixed(4)}),${(25.6*(1-p)).toFixed(2)}px) scale(${(.4225+.5775*p).toFixed(4)})`;
+  sw.lastElementChild.style.opacity=ease((d-.06)/.7).toFixed(3)})};
  const mark=()=>{const id=get();[...el.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.id===id))};
  el.addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(size);clearTimeout(t);t=setTimeout(()=>{const s=list[Math.max(0,Math.min(list.length-1,Math.round(el.scrollLeft/step())))];if(s&&s.id!==get()){set(s.id);mark()}},120)},{passive:true});
  el.addEventListener('click',e=>{const b=e.target.closest('.bell');if(!b)return;const i=[...el.children].indexOf(b);set(b.dataset.id);mark();el.scrollTo({left:i*step(),behavior:'smooth'});preview(b.dataset.id)});
  return{mark,
-  draw(){list=shown();el.innerHTML=list.map(s=>`<button class="bell" data-id="${s.id}" aria-label="${s.name}">${art(s.id)}<span class="nm">${s.name}</span></button>`).join('');mark()},
+  draw(){list=shown();el.innerHTML=list.map(s=>`<button class="bell${isLong(s)?' long':''}"${isLong(s)?` data-long="${s.file}"`:''} data-id="${s.id}" aria-label="${s.name}">${isLong(s)?longArt(s.id):art(s.id)}<span class="nm">${s.name}</span></button>`).join('');el.querySelectorAll('.long').forEach(b=>{const i=b.querySelector('.whole');if(i.complete&&i.naturalWidth)paintFade(b);else i.onload=()=>paintFade(b)});mark()},
   place(){el.scrollLeft=Math.max(0,list.findIndex(s=>s.id===get()))*step();size()}};
 }
 const main=carousel($('car'),()=>S.settings.startBell,id=>{
